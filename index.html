@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Новогодний Санта</title>
+<style>
+:root{--gold:#e5c477;--cream:#fff6df}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;font-family:Arial,sans-serif;color:var(--cream);background:radial-gradient(circle at top,#24513d,#071d17 75%);padding:20px}
+.snow{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:0}
+.snow span{position:absolute;top:-20px;color:white;animation:fall linear infinite;opacity:.7}
+@keyframes fall{to{transform:translateY(110vh) rotate(360deg)}}
+.container{position:relative;z-index:1;max-width:850px;margin:auto}
+.hero{text-align:center;padding:30px 10px}
+h1{color:var(--gold);font-size:clamp(30px,7vw,48px);margin:10px}
+.subtitle{color:#e8dcbf}
+.section{background:#ffffff12;border:1px solid #e5c47755;border-radius:18px;padding:22px;margin:18px 0;backdrop-filter:blur(5px)}
+h2{color:var(--gold);margin-top:0}
+input,select{width:100%;padding:12px;margin:6px 0;border-radius:9px;border:1px solid #b89a5c;background:#102c22;color:white;font-size:15px}
+input::placeholder{color:#c3c0ad}
+button{padding:11px 16px;border:0;border-radius:9px;background:var(--gold);color:#26351f;font-weight:bold;cursor:pointer;margin:5px 4px 5px 0}
+button:hover{filter:brightness(1.08)}
+button.secondary{background:#7b3340;color:white}
+button.danger{background:#9b4242;color:white}
+.hint{font-size:13px;color:#d6d0bd;line-height:1.5}
+.result,.wish-card{background:#102c22;border:1px solid #e5c47755;border-radius:12px;padding:13px;margin:9px 0}
+.result{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.arrow{color:var(--gold);font-weight:bold}
+.gift-line{display:flex;justify-content:space-between;gap:10px;align-items:center;border-bottom:1px solid #ffffff20;padding:8px 0;flex-wrap:wrap}
+.gift-line a{color:var(--gold)}
+.budget{font-size:18px;color:var(--gold);font-weight:bold}
+.footer{text-align:center;color:#bdb8a5;font-size:12px;padding:20px}
+.hidden{display:none}
+.file-label{display:inline-block;padding:11px 16px;border-radius:9px;background:#7b3340;color:white;font-weight:bold;cursor:pointer;margin:5px 4px}
+</style>
+</head>
+<body>
+<div class="snow" id="snow"></div>
+<div class="container">
+<header class="hero">
+<h1>🎄 Новогодний Санта 🎅</h1>
+<p class="subtitle">Пусть праздник станет ещё волшебнее!</p>
+</header>
+
+<section class="section">
+<h2>💰 Бюджет подарка</h2>
+<input id="budgetInput" type="number" min="0" placeholder="Например, 5000 ₸">
+<button onclick="saveBudget()">Сохранить бюджет</button>
+<p class="budget" id="budgetDisplay"></p>
+</section>
+
+<section class="section">
+<h2>👥 Участники</h2>
+<input id="personInput" placeholder="Имя участника">
+<button onclick="addPerson()">Добавить участника</button>
+<div id="peopleList"></div>
+<p class="hint">Добавь минимум двух участников для жеребьёвки.</p>
+</section>
+
+<section class="section">
+<h2>🎁 Жеребьёвка</h2>
+<button onclick="drawNames()">Провести жеребьёвку</button>
+<button class="secondary" onclick="clearResults()">Очистить результаты</button>
+<div id="results"></div>
+<p class="hint">Все результаты отображаются на одном экране.</p>
+</section>
+
+<section class="section">
+<h2>📝 Списки желаний</h2>
+<label for="wishlistPerson">Выбери участника:</label>
+<select id="wishlistPerson" onchange="renderWishlist()"></select>
+<input id="giftName" placeholder="Название подарка">
+<input id="giftPrice" type="number" min="0" placeholder="Цена в тенге (необязательно)">
+<input id="giftUrl" placeholder="Ссылка на подарок (необязательно)">
+<button onclick="addGift()">Добавить подарок</button>
+<div id="wishlist"></div>
+<hr style="border-color:#ffffff30;margin:20px 0">
+<button onclick="toggleAllWishlists()">Все списки желаний</button>
+<div id="allWishlists" class="hidden"></div>
+</section>
+
+<section class="section">
+<h2>💾 Резервная копия</h2>
+<p>Сохрани все данные в файл, чтобы перенести их на другое устройство или восстановить позже.</p>
+<button onclick="exportBackup()">⬇ Скачать резервную копию</button>
+<label class="file-label" for="backupFile">⬆ Восстановить из файла</label>
+<input id="backupFile" type="file" accept=".json,application/json" style="display:none" onchange="importBackup(event)">
+<p class="hint">Резервная копия содержит участников, жеребьёвку, списки желаний и бюджет. При восстановлении текущие данные будут заменены.</p>
+</section>
+
+<footer class="footer">С любовью к Новому году ✨</footer>
+</div>
+
+<script>
+const PEOPLE_KEY="santaPeople";
+const RESULTS_KEY="santaResults";
+const WISHLISTS_KEY="santaWishlists";
+const BUDGET_KEY="santaBudget";
+
+let people=loadJSON(PEOPLE_KEY,[]);
+let results=loadJSON(RESULTS_KEY,[]);
+let wishlists=loadJSON(WISHLISTS_KEY,{});
+let budget=localStorage.getItem(BUDGET_KEY)||"";
+
+function loadJSON(key,fallback){
+ try{
+  const value=JSON.parse(localStorage.getItem(key));
+  return value??fallback;
+ }catch{return fallback}
+}
+function saveData(){
+ localStorage.setItem(PEOPLE_KEY,JSON.stringify(people));
+ localStorage.setItem(RESULTS_KEY,JSON.stringify(results));
+ localStorage.setItem(WISHLISTS_KEY,JSON.stringify(wishlists));
+ localStorage.setItem(BUDGET_KEY,budget);
+}
+function saveBudget(){
+ const value=document.getElementById("budgetInput").value;
+ if(value.trim()===""||Number(value)<0){alert("Введи корректный бюджет.");return}
+ budget=value;
+ saveData();
+ renderBudget();
+}
+function renderBudget(){
+ document.getElementById("budgetInput").value=budget;
+ document.getElementById("budgetDisplay").textContent=budget?`Бюджет: ${Number(budget).toLocaleString("ru-RU")} ₸`:"Бюджет пока не установлен";
+}
+function addPerson(){
+ const input=document.getElementById("personInput");
+ const name=input.value.trim();
+ if(!name){alert("Введи имя участника.");return}
+ if(people.some(p=>p.toLowerCase()===name.toLowerCase())){alert("Такой участник уже есть.");return}
+ people.push(name);
+ input.value="";
+ saveData();
+ renderPeople();
+ renderSelect();
+}
+function deletePerson(name){
+ if(!confirm(`Удалить участника ${name}? Его список желаний тоже будет удалён.`))return;
+ people=people.filter(p=>p!==name);
+ delete wishlists[name];
+ results=[];
+ saveData();
+ renderPeople();
+ renderSelect();
+ renderResults();
+ renderWishlist();
+ renderAllWishlists();
+}
+function renderPeople(){
+ const el=document.getElementById("peopleList");
+ el.innerHTML="";
+ if(!people.length){el.textContent="Пока нет участников.";return}
+ people.forEach(name=>{
+  const div=document.createElement("div");
+  div.className="result";
+  const span=document.createElement("span");
+  span.textContent="🎅 "+name;
+  const btn=document.createElement("button");
+  btn.className="danger";
+  btn.textContent="Удалить";
+  btn.onclick=()=>deletePerson(name);
+  div.append(span,btn);
+  el.appendChild(div);
+ });
+}
+function renderSelect(){
+ const select=document.getElementById("wishlistPerson");
+ const previous=select.value;
+ select.innerHTML="";
+ people.forEach(name=>{
+  const option=document.createElement("option");
+  option.value=name;
+  option.textContent=name;
+  select.appendChild(option);
+ });
+ if(people.includes(previous))select.value=previous;
+ renderWishlist();
+}
+function drawNames(){
+ if(people.length<2){alert("Добавь минимум двух участников.");return}
+ let shuffled=[];
+ for(let attempt=0;attempt<1000;attempt++){
+  shuffled=[...people].sort(()=>Math.random()-.5);
+  if(people.every((person,i)=>person!==shuffled[i]))break;
+ }
+ if(people.some((person,i)=>person===shuffled[i])){
+  alert("Не удалось провести жеребьёвку. Попробуй ещё раз.");return
+ }
+ results=people.map((giver,i)=>({giver,recipient:shuffled[i]}));
+ saveData();
+ renderResults();
+}
+function renderResults(){
+ const el=document.getElementById("results");
+ el.innerHTML="";
+ if(!results.length){el.textContent="Жеребьёвка ещё не проводилась.";return}
+ results.forEach(item=>{
+  const div=document.createElement("div");
+  div.className="result";
+  const giver=document.createElement("span");
+  giver.textContent=item.giver;
+  const arrow=document.createElement("span");
+  arrow.className="arrow";
+  arrow.textContent=" → ";
+  const recipient=document.createElement("strong");
+  recipient.textContent=item.recipient;
+  div.append(giver,arrow,recipient);
+  el.appendChild(div);
+ });
+}
+function clearResults(){
+ if(!confirm("Очистить результаты жеребьёвки?"))return;
+ results=[];
+ saveData();
+ renderResults();
+}
+function addGift(){
+ const person=document.getElementById("wishlistPerson").value;
+ const name=document.getElementById("giftName").value.trim();
+ const price=document.getElementById("giftPrice").value.trim();
+ const url=document.getElementById("giftUrl").value.trim();
+ if(!person){alert("Сначала добавь участника.");return}
+ if(!name){alert("Введи название подарка.");return}
+ if(price!==""&&Number(price)<0){alert("Цена не может быть отрицательной.");return}
+ if(url&&!/^https?:\/\//i.test(url)){alert("Ссылка должна начинаться с http:// или https://");return}
+ if(!wishlists[person])wishlists[person]=[];
+ wishlists[person].push({name,price,url});
+ document.getElementById("giftName").value="";
+ document.getElementById("giftPrice").value="";
+ document.getElementById("giftUrl").value="";
+ saveData();
+ renderWishlist();
+}
+function deleteGift(person,index){
+ wishlists[person].splice(index,1);
+ saveData();
+ renderWishlist();
+ renderAllWishlists();
+}
+function renderWishlist(){
+ const person=document.getElementById("wishlistPerson").value;
+ const el=document.getElementById("wishlist");
+ el.innerHTML="";
+ if(!person){el.textContent="Сначала добавь участника.";return}
+ const gifts=wishlists[person]||[];
+ if(!gifts.length){el.textContent="Список пока пуст.";return}
+ gifts.forEach((gift,index)=>{
+  const div=document.createElement("div");
+  div.className="gift-line";
+  const info=document.createElement("span");
+  info.textContent=`🎁 ${gift.name}${gift.price?" — "+Number(gift.price).toLocaleString("ru-RU")+" ₸":""}`;
+  if(gift.url){
+   const link=document.createElement("a");
+   link.href=gift.url;
+   link.target="_blank";
+   link.rel="noopener noreferrer";
+   link.textContent="Открыть ссылку";
+   info.append(" · ",link);
+  }
+  const btn=document.createElement("button");
+  btn.className="danger";
+  btn.textContent="Удалить";
+  btn.onclick=()=>deleteGift(person,index);
+  div.append(info,btn);
+  el.appendChild(div);
+ });
+}
+function toggleAllWishlists(){
+ const el=document.getElementById("allWishlists");
+ el.classList.toggle("hidden");
+ if(!el.classList.contains("hidden"))renderAllWishlists();
+}
+function renderAllWishlists(){
+ const el=document.getElementById("allWishlists");
+ if(el.classList.contains("hidden"))return;
+ el.innerHTML="";
+ if(!people.length){el.textContent="Участников пока нет.";return}
+ people.forEach(person=>{
+  const card=document.createElement("div");
+  card.className="wish-card";
+  const title=document.createElement("h3");
+  title.textContent="🎁 "+person;
+  card.appendChild(title);
+  const gifts=wishlists[person]||[];
+  if(!gifts.length){
+   const empty=document.createElement("p");
+   empty.textContent="Список пока пуст.";
+   card.appendChild(empty);
+  }else{
+   gifts.forEach(gift=>{
+    const line=document.createElement("p");
+    line.textContent=`• ${gift.name}${gift.price?" — "+Number(gift.price).toLocaleString("ru-RU")+" ₸":""}`;
+    card.appendChild(line);
+    if(gift.url){
+     const link=document.createElement("a");
+     link.href=gift.url;
+     link.target="_blank";
+     link.rel="noopener noreferrer";
+     link.textContent="Открыть ссылку";
+     link.style.color="var(--gold)";
+     card.appendChild(link);
+    }
+   });
+  }
+  el.appendChild(card);
+ });
+}
+function exportBackup(){
+ saveData();
+ const backup={
+  app:"novogodniy-santa",
+  version:1,
+  createdAt:new Date().toISOString(),
+  people,results,wishlists,budget
+ };
+ const blob=new Blob([JSON.stringify(backup,null,2)],{type:"application/json"});
+ const url=URL.createObjectURL(blob);
+ const a=document.createElement("a");
+ a.href=url;
+ a.download="novogodniy-santa-backup.json";
+ document.body.appendChild(a);
+ a.click();
+ a.remove();
+ URL.revokeObjectURL(url);
+ alert("Резервная копия скачана!");
+}
+function importBackup(event){
+ const file=event.target.files[0];
+ if(!file)return;
+ const reader=new FileReader();
+ reader.onload=()=>{
+  try{
+   const data=JSON.parse(reader.result);
+   const valid=
+    data&&data.app==="novogodniy-santa"&&
+    Array.isArray(data.people)&&
+    Array.isArray(data.results)&&
+    data.wishlists&&typeof data.wishlists==="object"&&!Array.isArray(data.wishlists)&&
+    (typeof data.budget==="string"||typeof data.budget==="number");
+   if(!valid)throw new Error("Неверный формат файла");
+   if(!data.people.every(p=>typeof p==="string")||
+      !data.results.every(r=>r&&typeof r.giver==="string"&&typeof r.recipient==="string")||
+      !Object.values(data.wishlists).every(list=>Array.isArray(list)&&list.every(g=>g&&typeof g.name==="string"))||
+      (data.budget!==""&&(!Number.isFinite(Number(data.budget))||Number(data.budget)<0))){
+    throw new Error("Данные файла повреждены");
+   }
+   if(!confirm("Восстановить данные из файла? Текущие участники, результаты и списки желаний будут заменены."))return;
+   people=data.people;
+   results=data.results;
+   wishlists=data.wishlists;
+   budget=String(data.budget);
+   saveData();
+   renderPeople();
+   renderSelect();
+   renderResults();
+   renderBudget();
+   renderAllWishlists();
+   alert("Данные успешно восстановлены!");
+  }catch(error){
+   alert("Не удалось восстановить копию. Проверь, что выбрала файл резервной копии Новогоднего Санты.");
+  }finally{
+   event.target.value="";
+  }
+ };
+ reader.onerror=()=>{
+  alert("Не удалось прочитать файл.");
+  event.target.value="";
+ };
+ reader.readAsText(file);
+}
+for(let i=0;i<70;i++){
+ const snow=document.createElement("span");
+ snow.textContent="❄";
+ snow.style.left=Math.random()*100+"vw";
+ snow.style.top=Math.random()*100+"vh";
+ snow.style.animationDuration=(7+Math.random()*10)+"s";
+ snow.style.animationDelay=(Math.random()*-15)+"s";
+ snow.style.fontSize=(10+Math.random()*15)+"px";
+ document.getElementById("snow").appendChild(snow);
+}
+renderPeople();
+renderSelect();
+renderResults();
+renderBudget();
+</script>
+</body>
+</html>
